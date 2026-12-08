@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 
 // GitHub Pages project path, matching the repository name.
 // A one-off build can also use: npm.cmd run build -- --base /another-name/
-const publicBase = '/cosmoteer-image-converter/';
+const publicBase = '/cosmoteer-image-converter-experimental/';
 
 export default defineConfig({
   base: publicBase,
