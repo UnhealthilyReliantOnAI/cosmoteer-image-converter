@@ -1,5 +1,5 @@
 /** Standard game limit. Future profiles can reuse this single configuration point. */
-export const STANDARD_GRID_LIMIT = 120;
+export const STANDARD_GRID_LIMIT = 1000;
 
 export interface GridSize {
   readonly width: number;
