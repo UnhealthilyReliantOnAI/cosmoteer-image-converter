@@ -1,4 +1,3 @@
-import { STANDARD_GRID_LIMIT } from '../construction/grid';
 import type { GridSize } from '../construction/grid';
 import type { BinaryMask } from '../image/analysis';
 import { resampleMaskInto } from '../image/coverage';
@@ -9,7 +8,8 @@ export const SAMPLES_PER_CELL = 24;
 
 const MAX_RESOLUTION = 96;
 
-const MAX_SAMPLE_DIMENSION = STANDARD_GRID_LIMIT * SAMPLES_PER_CELL;
+// Preserve the stable sampling profile for existing sizes.
+const MAX_SAMPLE_DIMENSION = 120 * SAMPLES_PER_CELL;
 
 export interface CoverageTarget extends GridSize {
   readonly resolution: number;
@@ -26,7 +26,7 @@ export function prepareTarget(mask: BinaryMask, largestDimension: number,
   // Spend the same bounded memory budget on better contour precision for smaller grids.
   // Multiples of 12 preserve all catalog slopes; at 120 cells this is still 24 samples/cell.
   const resolution = Math.min(MAX_RESOLUTION,
-  Math.max(SAMPLES_PER_CELL, 12 * Math.floor(MAX_SAMPLE_DIMENSION / (Math.max(grid.width, grid.height) * 12))));
+  Math.max(Math.max(grid.width, grid.height) <= 240 ? SAMPLES_PER_CELL : 12, 12 * Math.floor(MAX_SAMPLE_DIMENSION / (Math.max(grid.width, grid.height) * 12))));
   const sampleWidth = grid.width * resolution;
   const fractions = new Float32Array(sampleWidth * grid.height * resolution);
   resampleMaskInto(mask, { width: sampleWidth, height: grid.height * resolution }, fractions, checkpoint);

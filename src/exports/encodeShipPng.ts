@@ -1,6 +1,6 @@
 import type { Construction } from '../construction/model';
 import { compressShipTree } from './shipCompression';
-import { embedPayload, makeShipContainer, SHIP_CONTAINER_CAPACITY } from './shipContainer';
+import { embedPayload, makeShipContainer, payloadCapacity } from './shipContainer';
 import { ShipExportError } from './shipErrors';
 import type { ShipExportStage, ShipPngResult } from './shipExportWorkerProtocol';
 import { adaptConstructionToNative } from './shipNative';
@@ -50,18 +50,26 @@ export async function encodeShipPng(construction: Construction, options: ShipExp
     return result;
   }
 
-  const plain = await stage('serialize', () => serializeTree(createNativeTree(native.components)));
+  const plain = await stage('serialize', () => serializeTree(createNativeTree(native.components), native.components.length > 16_383
+    ? { allowExperimentalEncodings: true, maxNodes: native.components.length * 5 + 1024 }
+    : {}));
   const gzip = await stage('gzip', () => compressShipTree(plain, signal));
   // Capacity errors are never treated as miniature errors.
-  const container = makeShipContainer(gzip);
+  // Keep the original carrier whenever possible; larger carriers are experimental.
+  const requiredSize = Math.ceil(Math.sqrt((gzip.byteLength + 13) * 8 / 3));
+  const size = Math.min(4000, Math.max(THUMBNAIL_SIZE, 512 * Math.ceil(requiredSize / 512)));
+  const capacityBytes = payloadCapacity(size, size);
+  const container = makeShipContainer(gzip, capacityBytes);
   let thumbnailMode: 'construction' | 'neutral' = 'construction';
   const image = await stage('thumbnail', async () => {
     try {
-      const rendered = await (options.thumbnail ?? createConstructionThumbnailRgba)(snapshot, signal);
-      if (rendered.width !== THUMBNAIL_SIZE || rendered.height !== THUMBNAIL_SIZE
-        || rendered.data.length !== THUMBNAIL_SIZE * THUMBNAIL_SIZE * 4
+      const rendered = await (options.thumbnail
+        ? options.thumbnail(snapshot, signal)
+        : createConstructionThumbnailRgba(snapshot, signal, size));
+      if (rendered.width !== size || rendered.height !== size
+        || rendered.data.length !== size * size * 4
         || rendered.data.some((value, index) => index % 4 === 3 && value !== 255)) {
-        throw new Error('La miniature doit être un buffer RGBA opaque 512 × 512.');
+        throw new Error(`La miniature doit être un buffer RGBA opaque ${size} × ${size}.`);
       }
       return rendered;
     } catch (cause) {
@@ -69,7 +77,7 @@ export async function encodeShipPng(construction: Construction, options: ShipExp
       if (cause instanceof Error && cause.name === 'AbortError'
         || cause instanceof ShipExportError && cause.code === 'E_EXPORT_ABORTED') throw cause;
       thumbnailMode = 'neutral';
-      return createNeutralThumbnailRgba();
+      return createNeutralThumbnailRgba(size);
     }
   });
   const embedded = await stage('embed', () => embedPayload(image, container));
@@ -82,7 +90,7 @@ export async function encodeShipPng(construction: Construction, options: ShipExp
       plainBytes: plain.length,
       gzipBytes: gzip.length,
       containerBytes: container.length,
-      capacityBytes: SHIP_CONTAINER_CAPACITY,
+      capacityBytes,
       profileId: NEUTRAL_PROFILE_ID,
       thumbnailMode,
       durations,

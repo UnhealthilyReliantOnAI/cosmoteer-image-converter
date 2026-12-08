@@ -164,8 +164,8 @@ export async function verifyExportEnvelope(
   signal?: AbortSignal
 ): Promise<void> {
   const image = await decodeRgbaPng(png, signal, {
-    expectedWidth: SHIP_PNG_WIDTH,
-    expectedHeight: SHIP_PNG_HEIGHT,
+    expectedWidth: expectedImage?.width ?? SHIP_PNG_WIDTH,
+    expectedHeight: expectedImage?.height ?? SHIP_PNG_HEIGHT,
     onlyFilterZero: true,
   });
   throwIfAborted(signal);
